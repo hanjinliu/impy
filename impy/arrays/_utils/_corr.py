@@ -45,7 +45,8 @@ def subpixel_pcc(
     # Initial shift estimate in upsampled grid
     shifts = xp.trunc(shifts * upsample_factor) / upsample_factor
     if upsample_factor > 1:
-        upsampled_region_size = np.ceil(upsample_factor * 1.5)
+        # +/-1 pixel around the integer peak, so that the peak can reach max_shifts
+        upsampled_region_size = 2 * upsample_factor + 1
         # Center of output array at dftshift + 1
         dftshift = xp.trunc(upsampled_region_size / 2.0)
         upsample_factor = xp.array(upsample_factor, dtype=np.float32)
@@ -62,15 +63,20 @@ def subpixel_pcc(
         if max_shifts is not None:
             if np.isscalar(max_shifts):
                 max_shifts = (max_shifts,) * f0.ndim
-            max_shifts = xp.asarray(max_shifts)
-            _upsampled_left_shifts = (shifts + max_shifts) * upsample_factor
-            _upsampled_right_shifts = (max_shifts - shifts) * upsample_factor
-            power = crop_by_max_shifts(power, _upsampled_left_shifts, _upsampled_right_shifts)
+            # The upsampled region is not in the FFT layout (its center is at
+            # `dftshift`), so mask the positions outside max_shifts instead of
+            # cropping.
+            offsets = (xp.arange(int(upsampled_region_size)) - dftshift) / upsample_factor
+            for ax, (s, m) in enumerate(zip(shifts, max_shifts)):
+                outside = xp.abs(s + offsets) > float(m) + 1e-6
+                index = [slice(None)] * power.ndim
+                index[ax] = outside
+                power[tuple(index)] = -1
 
-        maxima = xp.unravel_index(xp.argmax(power), power.shape)
-        maxima = xp.asarray(maxima, dtype=np.float32) - dftshift
+        argmax = xp.unravel_index(xp.argmax(power), power.shape)
+        pcc = xp.sqrt(power[tuple(int(i) for i in argmax)])
+        maxima = xp.asarray(argmax, dtype=np.float32) - dftshift
         shifts = shifts + maxima / upsample_factor
-        pcc = xp.sqrt(power[tuple(int(xp.round(m)) for m in maxima)])
     else:
         pcc = xp.sqrt(power[maxima])
     return shifts, pcc
@@ -177,7 +183,10 @@ def subpixel_ncc(
         )
         local_maxima = xp.unravel_index(xp.argmax(local_response), local_response.shape)
         zncc = local_response[local_maxima]
-        shifts = xp.array(maxima) - midpoints + xp.array(local_maxima) / upsample_factor - 1
+        # The local mesh does not always start at -1 (it is clipped by max_shifts), so
+        # convert the coordinates at the maximum back to shifts.
+        coords_max = coords[(slice(None),) + tuple(int(i) for i in local_maxima)]
+        shifts = coords_max - xp.asarray(pad_width_eff) - midpoints
     else:
         zncc = response[maxima]
         shifts = xp.array(maxima) - midpoints

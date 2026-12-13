@@ -1,6 +1,6 @@
-__version__ = "2.5.3"
+__version__ = "2.5.4"
 __author__ = "Hanjin Liu"
-__email__ = "liuhanjin-sc@g.ecc.u-tokyo.ac.jp"
+__email__ = "liuhanjin.sc@gmail.com"
 
 import logging
 from typing import TYPE_CHECKING

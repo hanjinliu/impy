@@ -423,9 +423,10 @@ def pcc_maximum_with_corr(
         ft0[mask] = 0
     if isinstance(max_shifts, (int, float)):
         max_shifts = (max_shifts,) * img0.ndim
+    # `fft` returns the shifted spectra but sub-pixel search assumes the unshifted ones.
     shift, pcc = subpixel_pcc(
-        xp.asarray(ft0.value),
-        xp.asarray(ft1.value),
+        xp.fft.ifftshift(xp.asarray(ft0.value)),
+        xp.fft.ifftshift(xp.asarray(ft1.value)),
         upsample_factor,
         max_shifts=max_shifts
     )
